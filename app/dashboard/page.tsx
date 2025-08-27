@@ -168,29 +168,43 @@ export default function Dashboard() {
     try {
       const birthday = new Date(date)
       const currentYear = new Date().getFullYear()
-      const targetDate = new Date(currentYear - 1, birthday.getMonth(), birthday.getDate())
+      const currentDate = new Date()
+
+      // Calculate the most recent occurrence of this birthday
+      let targetDate = new Date(currentYear, birthday.getMonth(), birthday.getDate())
+
+      // If this year's birthday hasn't happened yet, use last year's
+      if (targetDate > currentDate) {
+        targetDate = new Date(currentYear - 1, birthday.getMonth(), birthday.getDate())
+      }
 
       const dateStr = targetDate.toISOString().split("T")[0]
 
+      // Use Open-Meteo API (free, no API key required) for historical weather
       const response = await fetch(
-        `https://api.openweathermap.org/data/2.5/weather?q=New York&appid=${API_KEY}&units=imperial&dt=${Math.floor(targetDate.getTime() / 1000)}`,
+        `https://archive-api.open-meteo.com/v1/archive?latitude=40.7128&longitude=-74.0060&start_date=${dateStr}&end_date=${dateStr}&daily=temperature_2m_max&temperature_unit=fahrenheit&timezone=America/New_York`,
       )
 
       if (!response.ok) {
-        // Fallback to current weather if historical data fails
-        const currentResponse = await fetch(
-          `https://api.openweathermap.org/data/2.5/weather?q=New York&appid=${API_KEY}&units=imperial`,
-        )
-        const currentData = await currentResponse.json()
-        return Math.round(currentData.main.temp)
+        throw new Error(`Weather API error: ${response.status}`)
       }
 
       const data = await response.json()
-      return Math.round(data.main.temp)
+
+      if (data.daily && data.daily.temperature_2m_max && data.daily.temperature_2m_max[0]) {
+        return Math.round(data.daily.temperature_2m_max[0])
+      } else {
+        throw new Error("No temperature data available")
+      }
     } catch (error) {
-      console.error("Weather API error:", error)
-      // Return a random temperature between 60-85°F as fallback
-      return Math.floor(Math.random() * 25) + 60
+      console.error(`Weather API error for date ${date}:`, error)
+      // Return a temperature based on the month for more realistic fallback
+      const birthday = new Date(date)
+      const month = birthday.getMonth()
+
+      // Seasonal temperature fallback (more realistic than random)
+      const seasonalTemps = [35, 40, 55, 65, 75, 85, 90, 88, 80, 70, 55, 40] // Jan-Dec average temps for NYC
+      return seasonalTemps[month] + Math.floor(Math.random() * 10) - 5 // Add some variation
     }
   }
 
